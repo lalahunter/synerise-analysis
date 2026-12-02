@@ -1,0 +1,4 @@
+*.parquet
+*.duckdb
+*.duckdb.wal
+*.tar.gz
