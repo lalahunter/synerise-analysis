@@ -117,7 +117,6 @@ iqr_and_upperbound AS (
     Q3 + 1.5 * (Q3 - Q1) AS upper_bound
     FROM q1_and_q3
 )
-
 SELECT total_page_visits, upper_bound
 FROM user_page_visits
 CROSS JOIN iqr_and_upperbound
@@ -126,4 +125,48 @@ WHERE total_page_visits > upper_bound;
 --- Users with 14 or more page visit events are flagged as potential outliers
 --- Being a statistical outlier does not necessarily mean that the user is behaving unusually.
 
--- Next step: calculating the percentage of users above the upper bound
+-- Calculating the percentage of users above the upper bound
+WITH user_page_visits AS (
+    SELECT client_id, COUNT (*) AS total_page_visits
+    FROM page_visit
+    GROUP BY client_id
+),
+q1_and_q3 AS (
+    SELECT QUANTILE(total_page_visits, 0.25) AS Q1, 
+    QUANTILE(total_page_visits ,0.75) AS Q3
+    FROM user_page_visits
+),
+iqr_and_upperbound AS (
+    SELECT Q3 - Q1 AS iqr, 
+    Q3 + 1.5 * (Q3 - Q1) AS upper_bound
+    FROM q1_and_q3
+)
+SELECT 
+    COUNT(*) as total_users,
+    COUNT(*) FILTER (WHERE total_page_visits > upper_bound) AS user_above_upperbound
+FROM user_page_visits 
+CROSS JOIN iqr_and_upperbound;
+
+
+WITH user_page_visits AS (
+    SELECT client_id, COUNT (*) AS total_page_visits
+    FROM page_visit
+    GROUP BY client_id
+),
+q1_and_q3 AS (
+    SELECT QUANTILE(total_page_visits, 0.25) AS Q1, 
+    QUANTILE(total_page_visits ,0.75) AS Q3
+    FROM user_page_visits
+),
+iqr_and_upperbound AS (
+    SELECT Q3 - Q1 AS iqr, 
+    Q3 + 1.5 * (Q3 - Q1) AS upper_bound
+    FROM q1_and_q3
+)
+SELECT 
+    COUNT(*) as total_users,
+    COUNT(*) FILTER (WHERE total_page_visits > upper_bound) AS user_above_upperbound,
+    ((user_above_upperbound / total_users) * 100) AS percentage_upperbound,
+FROM user_page_visits 
+CROSS JOIN iqr_and_upperbound;
+-- Percentage of users above upper bound = 12,8% 
