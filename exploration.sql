@@ -169,4 +169,136 @@ SELECT
     ((user_above_upperbound / total_users) * 100) AS percentage_upperbound,
 FROM user_page_visits 
 CROSS JOIN iqr_and_upperbound;
--- Percentage of users above upper bound = 12,8% 
+-- Percentage of users above upper bound = 12,8%
+
+
+-- Calculating 90th, 95th, 99th and 99.9th percentiles (p90, p95, p99, p99.9) 
+WITH user_page_visits AS (
+    SELECT client_id, COUNT(*) AS total_page_visits
+    FROM page_visit
+    GROUP BY client_id
+)
+SELECT 
+    QUANTILE (total_page_visits, 0.90) AS p90,
+    QUANTILE (total_page_visits, 0.95) AS p95,
+    QUANTILE (total_page_visits, 0.99) AS p99,
+    QUANTILE (total_page_visits, 0.999) AS p99_9
+FROM user_page_visits;
+--- p90 = 17
+--- p95 = 33
+--- p99 = 110
+--- p99_9 = 442
+
+
+--- Calculation of number of users per segmentation via quantiles
+WITH user_page_visits AS (
+    SELECT client_id, COUNT(*) AS total_page_visits
+    FROM page_visit
+    GROUP BY client_id
+),
+quantiles_segments AS (
+    SELECT 
+        QUANTILE(total_page_visits, 0.50) AS p50,
+        QUANTILE(total_page_visits ,0.75) AS p75,
+        QUANTILE(total_page_visits, 0.90) AS p90,
+        QUANTILE(total_page_visits, 0.95) AS p95,
+        QUANTILE(total_page_visits, 0.99) AS p99,
+        QUANTILE(total_page_visits, 0.999) AS p99_9
+    FROM user_page_visits
+)
+SELECT 
+    COUNT(*) FILTER (
+        WHERE total_page_visits <= p50
+    ) AS up_p50_segment,
+    COUNT(*) FILTER (
+        WHERE total_page_visits > p50
+        AND total_page_visits <= p75
+    ) AS p50_p75_segment,
+    COUNT(*) FILTER (
+        WHERE total_page_visits > p75 
+        AND total_page_visits <= p90
+    ) AS p75_p90_segment,
+    COUNT(*) FILTER (
+        WHERE total_page_visits > p90
+        AND total_page_visits <= p95
+    ) AS p90_p95_segment,
+    COUNT(*) FILTER (
+        WHERE total_page_visits > p95
+         AND total_page_visits <= p99
+    ) AS p95_p99_segment,
+    COUNT(*) FILTER (
+        WHERE total_page_visits > p99
+        AND total_page_visits <= p99_9
+    ) AS p99_p99_9_segment,
+    COUNT(*) FILTER (
+        WHERE total_page_visits > p99_9
+    ) AS above_p99_9_segment
+FROM user_page_visits
+CROSS JOIN quantiles_segments; 
+--- Up 50% = 11 731 499 users
+--- 50% to 75% = 4 961 437 users
+--- 75 to 90% = 3 111 110 users
+--- 90 to 95% = 1 115 926 users
+--- 95 to 99% = 854 802 users
+--- 99 to 99,9% = 197 246 users
+--- above 99,9% = 21 978 users
+
+
+-- Calculating the percentage of users in each segment:
+WITH user_page_visits AS (
+    SELECT client_id, COUNT (*) AS total_page_visits
+    FROM page_visit
+    GROUP BY client_id
+),
+quantiles_segments AS (
+    SELECT 
+        QUANTILE(total_page_visits, 0.50) AS p50,
+        QUANTILE(total_page_visits ,0.75) AS p75,
+        QUANTILE(total_page_visits, 0.90) AS p90,
+        QUANTILE(total_page_visits, 0.95) AS p95,
+        QUANTILE(total_page_visits, 0.99) AS p99,
+        QUANTILE(total_page_visits, 0.999) AS p99_9
+    FROM user_page_visits
+),
+percentages_segments AS (
+    SELECT 
+        COUNT (*) AS total_users,
+        COUNT(*) FILTER (
+        WHERE total_page_visits <= p50) AS up_p50_segment,
+        COUNT(*) FILTER (
+        WHERE total_page_visits > p50
+        AND total_page_visits <= p75) AS p50_p75_segment,
+        COUNT(*) FILTER (
+        WHERE total_page_visits > p75 
+        AND total_page_visits <= p90) AS p75_p90_segment,
+        COUNT(*) FILTER (
+        WHERE total_page_visits > p90
+        AND total_page_visits <= p95) AS p90_p95_segment,
+        COUNT(*) FILTER (
+        WHERE total_page_visits > p95
+        AND total_page_visits <= p99) AS p95_p99_segment,
+        COUNT(*) FILTER (
+        WHERE total_page_visits > p99
+        AND total_page_visits <= p99_9) AS p99_p99_9_segment,
+        COUNT(*) FILTER (
+        WHERE total_page_visits > p99_9) AS above_p99_9_segment
+    FROM user_page_visits
+    CROSS JOIN quantiles_segments
+)
+SELECT 
+    (up_p50_segment / total_users) * 100 AS percentage_up50,
+    (p50_p75_segment / total_users) * 100 AS percentage_p50_p75,
+    (p75_p90_segment / total_users) * 100 AS percentage_p75_p90,
+    (p90_p95_segment / total_users) * 100 AS percentage_p90_p95,
+    (p95_p99_segment / total_users) * 100 AS percentage_p95_p99,
+    (p99_p99_9_segment / total_users) * 100 AS percentage_p99_p99_9,
+    (above_p99_9_segment / total_users) * 100 AS percentage_abovep99_9
+FROM percentages_segments; 
+--- % up 50% = 53.33% of users
+--- 50% to 75% = 22.56% of users 
+--- 75 to 90% = 14.14% of users
+--- 90 to 95% = 5.07% of users
+--- 95 to 99% = 3.89% of users
+--- 99 to 99,9% = 0.90% of users
+--- above 99,9% = 0.099% of users
+
