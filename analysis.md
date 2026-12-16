@@ -134,6 +134,36 @@ For now, no users have been excluded based on their browsing activity.
 
 The analysis is still exploratory, and these questions remain open.
 
+## 7. Relating browsing activity to purchasing behavior
+
+My first question was: how many users within each browsing activity segment registered at least one purchase event?
+
+Before exploring the segments, however, I needed to understand whether the users in `product_buy` were also present in `page_visit`.
+
+After aggregating both tables by `client_id` and performing an INNER JOIN, I identified 640,340 users with both browsing and purchase events.
+
+Interestingly, my initial exploration of `product_buy` suggested a considerably higher number of buyers.
+
+How could a user have a recorded purchase without any recorded page visits?
+
+Several explanations are possible, including tracking limitations[^tracking], differences in data collection[^events] or browsing and purchase events being associated with different identifiers[^identification].
+
+For example, rejecting analytics cookies may prevent browsing activity from being tracked, depending on how tracking is implemented.[^consent] If purchases are recorded separately, this could explain why some buyers have no recorded page visits.
+
+*Note*: These are possible explanations, not conclusions.
+
+**The absence of recorded browsing activity does not necessarily mean the absence of browsing activity.**
+
+Therefore, users with purchase events but no recorded page visits should not automatically be considered users with zero browsing activity. Their actual browsing activity remains unknown.
+
+This is an important limitation to keep in mind when exploring the relationship between browsing activity and purchasing behavior.
+
+
+[^tracking]: [Synerise – Custom tracking domain](https://hub.synerise.com/developers/web/first-party-tracking)
+[^events]: [Synerise – Sending events](https://hub.synerise.com/developers/api/events/sending-events)
+[^identification]: [Synerise – Getting started](https://hub.synerise.com/developers/web/installation-and-configuration)
+[^consent]: [Google – Consent mode](https://developers.google.com/tag-platform/security/concepts/consent-mode)
+
 ---
 
 All calculations were performed in DuckDB using SQL. The corresponding queries can be found in [`exploration.sql`](exploration.sql).

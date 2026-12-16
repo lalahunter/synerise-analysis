@@ -302,3 +302,29 @@ FROM percentages_segments;
 --- 99 to 99,9% = 0.90% of users
 --- above 99,9% = 0.099% of users
 
+
+-- Counting distinct users with at least one purchase event
+SELECT COUNT(DISTINCT client_id) AS distinct_clients
+FROM product_buy;
+--- 909 210 distinct users in product_buy
+
+
+-- Identifying users with both page visits and purchase events
+WITH user_page_visits AS (
+    SELECT client_id, COUNT(*) AS total_page_visits
+    FROM page_visit
+    GROUP BY client_id
+),
+user_product_buy AS (
+    SELECT client_id, COUNT(*) AS total_product_buy
+    FROM product_buy
+    GROUP BY client_id
+)
+SELECT * 
+FROM user_page_visits upv 
+JOIN user_product_buy upb
+ON upv.client_id = upb.client_id;
+--- 640 340 rows
+--- for example client '9953173' registered:
+---- 17 page visits, 3 product buy EVENTS (not necessarily 3 distincts products)
+---- belongs to the P75–P90 (7–17 events) segment (=14,15% of users)
