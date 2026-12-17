@@ -328,3 +328,244 @@ ON upv.client_id = upb.client_id;
 --- for example client '9953173' registered:
 ---- 17 page visits, 3 product buy EVENTS (not necessarily 3 distincts products)
 ---- belongs to the P75–P90 (7–17 events) segment (=14,15% of users)
+
+
+-- Identifying users with both page visit and purchase events using INNER JOIN
+WITH user_page_visits AS (
+    SELECT client_id, COUNT(*) AS total_page_visits
+    FROM page_visit
+    GROUP BY client_id
+),
+user_product_buy AS (
+    SELECT client_id, COUNT(*) AS total_product_buy
+    FROM product_buy
+    GROUP BY client_id
+)
+SELECT * 
+FROM user_page_visits upv 
+JOIN user_product_buy upb
+ON upv.client_id = upb.client_id;
+--- 640,340 users with both page visit and purchase events
+
+
+-- Combining browsing and purchase activity using LEFT JOIN to retain all observed visitors
+WITH user_page_visits AS (
+    SELECT client_id, COUNT(*) AS total_page_visits
+    FROM page_visit
+    GROUP BY client_id
+),
+user_product_buy AS (
+    SELECT client_id, COUNT(*) AS total_product_buy
+    FROM product_buy
+    GROUP BY client_id
+)
+SELECT * 
+FROM user_page_visits upv 
+LEFT JOIN user_product_buy upb
+ON upv.client_id = upb.client_id;
+--- 21,993,998 users with recorded page visits, regardless of purchase activity
+
+
+-- Calculating the percentage of buyers within each browsing activity segment
+WITH user_page_visits AS (
+    SELECT client_id, COUNT(*) AS total_page_visits
+    FROM page_visit
+    GROUP BY client_id
+),
+user_product_buy AS (
+    SELECT client_id, COUNT(*) AS total_product_buy
+    FROM product_buy
+    GROUP BY client_id
+),
+quantiles_segments AS (
+    SELECT 
+        QUANTILE(total_page_visits, 0.50) AS p50,
+        QUANTILE(total_page_visits ,0.75) AS p75,
+        QUANTILE(total_page_visits, 0.90) AS p90,
+        QUANTILE(total_page_visits, 0.95) AS p95,
+        QUANTILE(total_page_visits, 0.99) AS p99,
+        QUANTILE(total_page_visits, 0.999) AS p99_9
+    FROM user_page_visits
+),
+percentages_segments AS (
+    SELECT 
+        COUNT(*) FILTER (
+        WHERE total_page_visits <= p50
+        AND total_product_buy >= 1) AS up_p50_segment,
+        COUNT(*) FILTER (WHERE total_page_visits <= p50) AS total_users_up_p50,
+
+        COUNT(*) FILTER (
+        WHERE total_page_visits > p50
+        AND total_page_visits <= p75
+        AND total_product_buy >= 1) AS p50_p75_segment,
+        COUNT(*) FILTER (
+        WHERE total_page_visits > p50
+        AND total_page_visits <= p75) AS total_users_p50_p75_segment,
+        
+        COUNT(*) FILTER (
+        WHERE total_page_visits > p75 
+        AND total_page_visits <= p90
+        AND total_product_buy >= 1) AS p75_p90_segment,
+        COUNT(*) FILTER (
+        WHERE total_page_visits > p75 
+        AND total_page_visits <= p90) AS total_users_p75_p90_segment,
+
+        COUNT(*) FILTER (
+        WHERE total_page_visits > p90
+        AND total_page_visits <= p95
+        AND total_product_buy >= 1) AS p90_p95_segment,
+        COUNT(*) FILTER (
+        WHERE total_page_visits > p90
+        AND total_page_visits <= p95) AS total_users_p90_p95_segment,
+
+        COUNT(*) FILTER (
+        WHERE total_page_visits > p95
+        AND total_page_visits <= p99
+        AND total_product_buy >= 1) AS p95_p99_segment,
+        COUNT(*) FILTER (
+        WHERE total_page_visits > p95
+        AND total_page_visits <= p99) AS total_users_p95_p99_segment,
+
+        COUNT(*) FILTER (
+        WHERE total_page_visits > p99
+        AND total_page_visits <= p99_9
+        AND total_product_buy >= 1) AS p99_p99_9_segment,
+        COUNT(*) FILTER (
+        WHERE total_page_visits > p99
+        AND total_page_visits <= p99_9) AS total_users_p99_p99_9_segment,
+
+        COUNT(*) FILTER (
+        WHERE total_page_visits > p99_9
+        AND total_product_buy >= 1) AS above_p99_9_segment,
+        COUNT(*) FILTER (WHERE total_page_visits > p99_9) AS total_users_above_p99_9_segment
+    FROM user_page_visits upv
+    LEFT JOIN user_product_buy upb
+    ON upv.client_id = upb.client_id
+    CROSS JOIN quantiles_segments
+)
+SELECT 
+    (up_p50_segment / total_users_up_p50) * 100 AS buyers_up50,
+    (p50_p75_segment / total_users_p50_p75_segment) * 100 AS buyers_p50_p75,
+    (p75_p90_segment / total_users_p75_p90_segment) * 100 AS buyers_p75_p90,
+    (p90_p95_segment / total_users_p90_p95_segment) * 100 AS buyers_p90_p95,
+    (p95_p99_segment / total_users_p95_p99_segment) * 100 AS buyers_p95_p99,
+    (p99_p99_9_segment / total_users_p99_p99_9_segment) * 100 AS buyers_p99_p99_9,
+    (above_p99_9_segment / total_users_above_p99_9_segment) * 100 AS buyers_abovep99_9
+FROM percentages_segments; 
+--- buyers_up50: 0.11% 
+--- buyers_p50_p75: 0.75%
+--- buyers_p75_p90: 4.50%
+--- buyers_p90_p95: 11.87%
+--- buyers_p95_p99: 24.25%
+--- buyers_p99_p99_9: 48.26%
+--- buyers_abovep99_9: 67.46%
+
+-- Summarizing browsing and purchasing activity by segment
+WITH user_page_visits AS (
+    SELECT client_id, COUNT(*) AS total_page_visits
+    FROM page_visit
+    GROUP BY client_id
+),
+user_product_buy AS (
+    SELECT client_id, COUNT(*) AS total_product_buy
+    FROM product_buy
+    GROUP BY client_id
+),
+quantiles_segments AS (
+    SELECT
+        QUANTILE(total_page_visits, 0.50) AS p50,
+        QUANTILE(total_page_visits, 0.75) AS p75,
+        QUANTILE(total_page_visits, 0.90) AS p90,
+        QUANTILE(total_page_visits, 0.95) AS p95,
+        QUANTILE(total_page_visits, 0.99) AS p99,
+        QUANTILE(total_page_visits, 0.999) AS p99_9
+    FROM user_page_visits
+),
+segmented_users AS (
+    SELECT
+        upv.client_id,
+        total_page_visits,
+        total_product_buy,
+        CASE
+            WHEN total_page_visits <= p50 THEN 'Up to P50'
+            WHEN total_page_visits <= p75 THEN 'P50-P75'
+            WHEN total_page_visits <= p90 THEN 'P75-P90'
+            WHEN total_page_visits <= p95 THEN 'P90-P95'
+            WHEN total_page_visits <= p99 THEN 'P95-P99'
+            WHEN total_page_visits <= p99_9 THEN 'P99-P99.9'
+            ELSE 'Above P99.9'
+        END AS segment
+    FROM user_page_visits upv
+    LEFT JOIN user_product_buy upb
+    ON upv.client_id = upb.client_id
+    CROSS JOIN quantiles_segments
+)
+SELECT
+    segment,
+    COUNT(*) AS total_users,
+    COUNT(*) FILTER (WHERE total_product_buy >= 1) AS buyers,
+    (buyers / total_users) * 100 AS percentage_buyers,
+    SUM(total_product_buy) AS total_purchase_events,
+    (total_purchase_events / SUM(SUM(total_product_buy)) OVER ()) * 100 AS percentage_purchase_events
+FROM segmented_users
+GROUP BY segment
+ORDER BY MIN(total_page_visits);
+
+
+
+-- Calculating the total number of purchase events per browsing activity segment
+WITH user_page_visits AS (
+    SELECT client_id, COUNT(*) AS total_page_visits
+    FROM page_visit
+    GROUP BY client_id
+),
+user_product_buy AS (
+    SELECT client_id, COUNT(*) AS total_product_buy
+    FROM product_buy
+    GROUP BY client_id
+),
+quantiles_segments AS (
+    SELECT 
+        QUANTILE(total_page_visits, 0.50) AS p50,
+        QUANTILE(total_page_visits ,0.75) AS p75,
+        QUANTILE(total_page_visits, 0.90) AS p90,
+        QUANTILE(total_page_visits, 0.95) AS p95,
+        QUANTILE(total_page_visits, 0.99) AS p99,
+        QUANTILE(total_page_visits, 0.999) AS p99_9
+    FROM user_page_visits
+),
+purchase_events_per_segment AS (
+    SELECT 
+        SUM(total_product_buy) FILTER (
+        WHERE total_page_visits <= p50) AS purchase_events_up_p50,
+        SUM(total_product_buy) FILTER (
+        WHERE total_page_visits > p50
+        AND total_page_visits <= p75) AS purchase_events_p50_p75,
+        SUM(total_product_buy) FILTER (
+        WHERE total_page_visits > p75 
+        AND total_page_visits <= p90) AS purchase_events_p75_p90,
+        SUM(total_product_buy) FILTER (
+        WHERE total_page_visits > p90
+        AND total_page_visits <= p95) AS purchase_events_p90_p95,
+        SUM(total_product_buy) FILTER (
+        WHERE total_page_visits > p95
+        AND total_page_visits <= p99) AS purchase_events_p95_p99,
+        SUM(total_product_buy) FILTER (
+        WHERE total_page_visits > p99
+        AND total_page_visits <= p99_9) AS purchase_events_p99_p99_9,
+        SUM(total_product_buy) FILTER (
+        WHERE total_page_visits > p99_9) AS purchase_events_above_p99_9,
+    FROM user_page_visits upv        
+    LEFT JOIN user_product_buy upb
+    ON upv.client_id = upb.client_id
+    CROSS JOIN quantiles_segments
+)
+SELECT *
+FROM purchase_events_per_segment;
+--- Up to p50: 19,821 purchase events
+--- p50-p75: 55,505 purchase events
+--- p75-p90: 213,880 purchase events
+--- p90-p95: 241,331 purchase events
+--- p95-p99: 550,967 purchase events
+--- p99-p99.9: 511,888 purchase events
+--- Above p99.9: 228,197 purchase events
