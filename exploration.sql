@@ -125,7 +125,7 @@ WHERE total_page_visits > upper_bound;
 --- Users with 14 or more page visit events are flagged as potential outliers
 --- Being a statistical outlier does not necessarily mean that the user is behaving unusually.
 
-
+-- Calculating the percentage of users above the upper bound
 WITH user_page_visits AS (
     SELECT client_id, COUNT (*) AS total_page_visits
     FROM page_visit
